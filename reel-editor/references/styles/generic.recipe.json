@@ -1,0 +1,13 @@
+{
+  "name": "Generic",
+  "one_line": "Clean phrase captions, trimmed pauses, light zooms, a few simple on-brand graphics",
+  "status": "ready",
+  "layout_for_hook": "full",
+  "edl": {
+    "max_gap": 0.25,
+    "pad": [0.05, 0.1],
+    "zoom": 1.08,
+    "captions_mode": "phrase",
+    "style": {"caption_size": 72, "caption_margin_v": 560, "phrase_words": 4, "phrase_chars": 20}
+  }
+}

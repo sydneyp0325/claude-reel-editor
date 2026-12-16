@@ -1,0 +1,15 @@
+# Scheduled trial reel poster. Deploy and configure with: post_trials.py worker-setup
+# Must live in the same Cloudflare account as the R2 bucket below.
+name = "trial-reel-scheduler"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[[r2_buckets]]
+binding = "BUCKET"
+bucket_name = "reel-uploads"
+
+[triggers]
+crons = ["* * * * *"]
+
+# Secrets, set by worker-setup (never in this file): IG_ACCESS_TOKEN, IG_USER_ID, MEDIA_SECRET, PUBLIC_URL

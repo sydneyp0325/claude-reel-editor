@@ -1,0 +1,14 @@
+{
+  "brand": "Your Brand",
+  "accent": "#3CADFF",
+  "dark": "#0B0B0C",
+  "light": "#F4F4F2",
+  "caption_font": "Inter Black",
+  "caption_weight": 0,
+  "graphics_font": "",
+  "caption_size": 84,
+  "caption_margin_v": 560,
+  "hook_size": 92,
+  "hook_margin_v": 300,
+  "zoom": 1.12
+}

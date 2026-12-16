@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cut review</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root {
+    --bg: #0B0B0C; --bg2: #101012; --panel: #131315; --panel2: #18181B; --line: #26262A; --line2: #333338;
+    --text: #F4F4F2; --muted: #8B8B92; --dim: #5E5E66;
+    --accent: #3CADFF; --accent-ink: #00243D; --accent-soft: rgba(60,173,255,.12);
+    --ok: #3DDC97; --ok-soft: rgba(61,220,151,.10); --warn: #F5B83D; --warn-soft: rgba(245,184,61,.14); --cut: #FF5A5F;
+    --mono: ui-monospace, "SF Mono", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 13.5px/1.45 "DM Sans", -apple-system, system-ui, sans-serif; }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 0; background: none; padding: 0; }
+  .shell { display: flex; flex-direction: column; height: 100vh; padding: 16px 18px 12px; gap: 12px; }
+
+  /* header */
+  .eyebrow { font: 700 11px/1 Inter, sans-serif; letter-spacing: .22em; color: var(--accent); text-transform: uppercase; }
+  .titlerow { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+  h1 { font: 800 25px/1.1 Inter, sans-serif; letter-spacing: -0.02em; margin: 0; }
+  .vpill { font: 600 12px/1 var(--mono); color: var(--accent); background: var(--accent-soft); border: 1px solid rgba(60,173,255,.45); border-radius: 999px; padding: 5px 11px; }
+  select.vpill { appearance: none; cursor: pointer; }
+  .metaline { color: var(--muted); font-size: 12.5px; margin-top: 7px; }
+  .status { margin-left: auto; align-self: flex-start; font-size: 12px; font-weight: 600; padding: 5px 12px; border-radius: 8px; border: 1px solid var(--line2); color: var(--muted); }
+  .status.exported { color: var(--ok); border-color: rgba(61,220,151,.45); background: var(--ok-soft); }
+  .status.review { color: var(--accent); border-color: rgba(60,173,255,.45); background: var(--accent-soft); }
+  .status.waiting { color: var(--warn); border-color: rgba(245,184,61,.45); background: var(--warn-soft); }
+  .head { display: flex; gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+  .banner { border-radius: 10px; padding: 11px 14px; font-size: 13px; display: none; }
+  .banner.on { display: block; }
+  .banner.ok { background: var(--ok-soft); border: 1px solid rgba(61,220,151,.35); }
+  .banner.info { background: var(--warn-soft); border: 1px solid rgba(245,184,61,.3); }
+
+  /* body */
+  .body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px; }
+  .left { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+  .stage { flex: 1; min-height: 220px; background: #000; border-radius: 12px; border: 1px solid var(--line); position: relative; overflow: hidden; display: grid; place-items: center; }
+  video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; }
+  .bigplay { position: absolute; left: 50%; top: 50%; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%; background: rgba(11,11,12,.72); border: 1px solid rgba(255,255,255,.12); display: grid; place-items: center; color: var(--accent); font-size: 20px; padding-left: 3px; transition: opacity .15s; }
+  .playing .bigplay { opacity: 0; pointer-events: none; }
+
+  .scrub { position: relative; height: 22px; cursor: pointer; margin: 2px 0 0; }
+  .scrub .track { position: absolute; left: 0; right: 0; top: 10px; height: 3px; border-radius: 2px; background: var(--line2); }
+  .scrub .fill { position: absolute; left: 0; top: 10px; height: 3px; border-radius: 2px; background: var(--accent); }
+  .scrub .tick { position: absolute; top: 15px; width: 1px; height: 7px; background: var(--muted); }
+  .scrub .tick.draft { background: var(--accent); height: 9px; top: 14px; }
+  .scrub .range { position: absolute; top: 8px; height: 7px; background: rgba(255,90,95,.35); border-left: 1px solid var(--cut); border-right: 1px solid var(--cut); }
+  .scrub .range.pending { background: rgba(60,173,255,.25); border-color: var(--accent); }
+  .scrub .dot { position: absolute; top: 4px; width: 15px; height: 15px; margin-left: -7.5px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 3px rgba(60,173,255,.25); }
+
+  .pins { position: absolute; pointer-events: none; z-index: 2; }
+  .pin { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; background: var(--accent); color: var(--accent-ink);
+    font: 700 12px/26px var(--mono); text-align: center; box-shadow: 0 0 0 3px rgba(60,173,255,.35), 0 2px 10px rgba(0,0,0,.55); }
+  .pin.pending { background: #fff; color: #0b0b0c; box-shadow: 0 0 0 3px rgba(255,255,255,.35), 0 2px 10px rgba(0,0,0,.55); }
+  .stage.pinnable { cursor: crosshair; }
+  .ptag { font: 700 10px/1 var(--mono); color: var(--accent-ink); background: var(--accent); border-radius: 999px; padding: 3px 6px; margin-right: 6px; vertical-align: 1px; }
+  .glane { position: relative; height: 24px; }
+  .gblk { position: absolute; top: 2px; height: 20px; min-width: 6px; border-radius: 5px; background: var(--accent-soft); border: 1px solid rgba(60,173,255,.45);
+    color: var(--accent); font: 600 10.5px/18px var(--mono); padding: 0 6px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; text-align: left; }
+  .gblk:hover { background: rgba(60,173,255,.22); }
+  .gblk.now { border-color: var(--accent); }
+  .gblk.sel { background: var(--accent); color: var(--accent-ink); }
+  .gblk .gn { display: inline-block; min-width: 14px; margin-left: 4px; border-radius: 999px; background: var(--warn); color: var(--accent-ink); text-align: center; font-size: 9.5px; line-height: 14px; padding: 0 4px; margin: 0 5px 0 0; }
+  .chip.gsel { color: var(--accent-ink); background: var(--accent); border-color: var(--accent); }
+  .gtag { font: 700 10.5px var(--mono); color: var(--accent); border: 1px solid rgba(60,173,255,.45); background: var(--accent-soft); border-radius: 5px; padding: 1px 6px; margin-right: 6px; }
+  .gitem .gnote { margin-left: auto; font-size: 12px; color: var(--accent); }
+  .gitem .gcount { font-size: 11.5px; color: var(--warn); }
+  .transport { display: flex; align-items: center; gap: 6px; }
+  .tbtn { width: 34px; height: 32px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); display: grid; place-items: center; font-size: 12px; }
+  .tbtn:hover { border-color: var(--line2); }
+  .time { font: 600 13px var(--mono); margin-left: 8px; }
+  .time span { color: var(--muted); font-weight: 400; }
+  .speed { margin-left: auto; font: 600 11.5px var(--mono); width: auto; padding: 0 10px; }
+  .said { text-align: center; color: var(--muted); font-size: 12.5px; min-height: 18px; }
+
+  .composer { display: flex; align-items: center; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 7px 8px 7px 10px; }
+  .composer:focus-within { border-color: rgba(60,173,255,.5); }
+  .tpill { font: 600 12px/1 var(--mono); color: var(--accent); background: var(--accent-soft); border: 1px solid rgba(60,173,255,.4); border-radius: 999px; padding: 6px 10px; white-space: nowrap; }
+  .seg { display: flex; border: 1px solid var(--line2); border-radius: 8px; overflow: hidden; flex: none; }
+  .seg button { padding: 5px 11px; font-size: 12.5px; color: var(--muted); }
+  .seg button.on { background: var(--accent-soft); color: var(--accent); }
+  .seg button.on.cut { background: rgba(255,90,95,.12); color: var(--cut); }
+  .composer input { flex: 1; min-width: 60px; background: none; border: 0; outline: none; padding: 6px 4px; }
+  .composer input::placeholder { color: var(--dim); }
+  .add { background: var(--accent); color: var(--accent-ink); font-weight: 700; border-radius: 8px; padding: 6px 14px; }
+  .add:disabled { opacity: .35; cursor: default; }
+  .sub { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .chip { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 4px 11px; }
+  .chip.set { color: var(--accent); border-color: rgba(60,173,255,.45); }
+  .chip:hover { border-color: var(--line2); }
+  .always { margin-left: auto; font-size: 12.5px; color: var(--muted); display: flex; gap: 6px; align-items: center; cursor: pointer; }
+  .keys { color: var(--dim); font-size: 11.5px; }
+  kbd { font: 600 10.5px var(--mono); color: var(--muted); border: 1px solid var(--line2); border-radius: 4px; padding: 1px 4px; }
+  .locked .composer, .locked .sub > .chip, .locked .always { opacity: .45; pointer-events: none; }
+
+  /* notes panel */
+  aside { min-height: 0; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+  .ph { padding: 14px 14px 10px; border-bottom: 1px solid var(--line); }
+  .ph h2 { margin: 0; font: 700 17px/1 Inter, sans-serif; display: flex; align-items: baseline; gap: 10px; }
+  .ph h2 small { font: 400 11px var(--mono); color: var(--muted); }
+  .filters { display: flex; gap: 6px; margin-top: 12px; }
+  .filters button { font-size: 12.5px; color: var(--muted); padding: 5px 12px; border-radius: 999px; border: 1px solid transparent; }
+  .filters button.on { color: var(--accent); border-color: rgba(60,173,255,.45); background: var(--accent-soft); }
+  .nlist { flex: 1; overflow: auto; padding: 4px 12px 10px; }
+  .vgroup { display: flex; justify-content: space-between; font: 600 10.5px var(--mono); color: var(--dim); letter-spacing: .08em; text-transform: uppercase; margin: 14px 2px 8px; }
+  .note { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; padding: 6px 2px 12px; cursor: pointer; }
+  .tc { font: 600 11px/1 var(--mono); color: var(--muted); border: 1px solid var(--line2); border-radius: 999px; padding: 5px 7px; height: fit-content; white-space: nowrap; }
+  .note.mine .tc { color: var(--accent); border-color: rgba(60,173,255,.45); background: var(--accent-soft); }
+  .note.general .tc { font-family: inherit; }
+  .ntext { font-size: 13.5px; }
+  .ntext .cutlbl { color: var(--cut); font: 700 11px var(--mono); margin-right: 6px; letter-spacing: .03em; }
+  .ntext .alw { font-size: 11px; color: var(--accent); margin-left: 6px; }
+  .reply { grid-column: 2; margin-top: 6px; border-left: 2px solid var(--ok); background: var(--ok-soft); border-radius: 0 8px 8px 0; padding: 8px 10px; font-size: 12.5px; color: #C9D6CF; }
+  .nfoot { grid-column: 2; display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .st { font-size: 11.5px; padding: 2px 9px; border-radius: 999px; border: 1px solid var(--line2); }
+  .st.draft { color: var(--accent); border-color: rgba(60,173,255,.45); }
+  .st.sent { color: var(--accent-ink); background: var(--warn); border-color: var(--warn); }
+  .st.addressed { color: var(--ok); border-color: rgba(61,220,151,.45); background: var(--ok-soft); }
+  .st.resolved { color: var(--dim); }
+  .vv { font: 11px var(--mono); }
+  .lnk { color: var(--text); font-size: 12px; }
+  .lnk:hover { color: var(--accent); }
+  .lnk.del:hover { color: var(--cut); }
+  .empty { color: var(--muted); text-align: center; padding: 34px 14px; font-size: 13px; }
+  .gitem { padding: 10px 2px 12px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .gitem .gh { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .gitem .gty { font: 700 10.5px var(--mono); letter-spacing: .06em; color: var(--accent); }
+  .gitem .gti { font-weight: 700; }
+  .gitem .gd { color: var(--muted); font-size: 12.5px; white-space: pre-wrap; }
+  .gitem.now .gti { color: var(--accent); }
+  .tline { display: grid; grid-template-columns: auto 1fr; gap: 10px; padding: 6px 2px; cursor: pointer; color: var(--muted); }
+  .tline.now { color: var(--text); }
+  .tline:hover { color: var(--text); }
+  .pf { border-top: 1px solid var(--line); padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 10px; }
+  .general { color: var(--muted); font-size: 12.5px; text-align: left; }
+  .general:hover { color: var(--accent); }
+  .acts { display: flex; gap: 8px; }
+  .btn { flex: 1; padding: 10px 0; border-radius: 10px; font-weight: 700; font-size: 13px; }
+  .btn.send { border: 1px solid var(--line2); background: var(--panel2); }
+  .btn.send:hover { border-color: var(--accent); }
+  .btn.approve { background: var(--accent); color: var(--accent-ink); }
+  .btn:disabled { opacity: .35; cursor: default; }
+  .btn.trial { width: 100%; flex: none; border: 1px solid rgba(60,173,255,.55); background: var(--accent-soft); color: var(--accent); }
+  .btn.trial:hover { background: rgba(60,173,255,.2); }
+  .btn.trial.quiet { border-color: var(--line, rgba(255,255,255,.18)); background: transparent; color: inherit; margin-top: 6px; }
+  .btn.trial.quiet:hover { background: rgba(255,255,255,.06); }
+
+  .overlay { position: fixed; inset: 0; background: rgba(11,11,12,.9); display: none; place-items: center; z-index: 9; }
+  .overlay.on { display: grid; }
+  .card { background: var(--panel); border: 1px solid var(--line2); border-radius: 16px; padding: 26px 30px; max-width: 430px; text-align: center; }
+  .card h3 { font: 800 21px/1.2 Inter, sans-serif; margin: 0 0 8px; letter-spacing: -0.02em; }
+  .card p { color: var(--muted); margin: 0; }
+  .card .acts { margin-top: 18px; }
+
+  @media (max-width: 900px) {
+    .shell { height: auto; min-height: 100vh; }
+    .body { grid-template-columns: 1fr; }
+    .stage { height: 62vh; flex: none; }
+    aside { max-height: 80vh; }
+    .keys { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="shell" id="shell">
+  <div class="head">
+    <div>
+      <div class="eyebrow" id="eyebrow">Cut review</div>
+      <div class="titlerow"><h1 id="title">…</h1><select class="vpill" id="ver"></select></div>
+      <div class="metaline" id="metaline"></div>
+    </div>
+    <div class="status" id="status">In review</div>
+  </div>
+  <div class="banner" id="banner"></div>
+
+  <div class="body">
+    <section class="left" id="left">
+      <div class="stage" id="stage">
+        <video id="vid" playsinline preload="auto"></video>
+        <div class="pins" id="pins"></div>
+        <button class="bigplay" id="bigplay" title="Play">▶</button>
+      </div>
+      <div class="scrub" id="scrub"><div class="track"></div><div class="fill" id="fill"></div><div id="marks"></div><div class="dot" id="dot"></div></div>
+      <div class="glane" id="glane"><div id="gblocks"></div></div>
+      <div class="transport">
+        <button class="tbtn" id="back" title="Back 5s">◀◀</button>
+        <button class="tbtn" id="play" title="Play/pause">▶</button>
+        <button class="tbtn" id="fwd" title="Forward 5s">▶▶</button>
+        <div class="time" id="time">00:00.0 <span>/ 00:00.0</span></div>
+        <button class="tbtn speed" id="speed">1×</button>
+      </div>
+      <div class="said" id="said"></div>
+      <div class="composer">
+        <span class="tpill" id="tpill">00:00.0</span>
+        <div class="seg"><button class="on" id="kNote">Note</button><button id="kCut" class="cut">Cut</button></div>
+        <input id="txt" autocomplete="off" placeholder="Leave a note at this frame">
+        <button class="add" id="add">Add</button>
+      </div>
+      <div class="sub">
+        <button class="chip" id="markIn">Mark start</button>
+        <button class="chip" id="markOut">Mark end</button>
+        <button class="chip" id="clearRange" style="display:none">Clear range</button>
+        <button class="chip gsel" id="gChip" style="display:none" title="This note is about this graphic. Click to unlink."></button>
+        <label class="always" title="The editor makes this a standing rule for every future video"><input type="checkbox" id="always"> Always do this</label>
+      </div>
+      <div class="keys">Typing pauses the video and pins the note to that frame. Pause and click the picture to pin a note to a spot. Click a graphic in the lane to leave a note on it. <kbd>N</kbd> new note · <kbd>space</kbd> play · <kbd>←</kbd><kbd>→</kbd> 5s · <kbd>,</kbd><kbd>.</kbd> one frame · <kbd>I</kbd><kbd>O</kbd> range · <kbd>Enter</kbd> save</div>
+    </section>
+
+    <aside>
+      <div class="ph">
+        <h2>Notes <small id="ncount"></small></h2>
+        <div class="filters"><button class="on" data-f="open">Open</button><button data-f="all">All</button><button data-f="graphics" id="gfxTab">Graphics</button><button data-f="transcript">Transcript</button></div>
+      </div>
+      <div class="nlist" id="nlist"></div>
+      <div class="pf">
+        <button class="general" id="general">+ General note for the whole video</button>
+        <div class="acts"><button class="btn send" id="send">Send notes</button><button class="btn approve" id="approve">Approve &amp; export</button></div>
+        <button class="btn trial" id="trialBtn" style="display:none">Send to trial reels →</button>
+        <button class="btn trial quiet" id="saveTrialBtn" style="display:none">Save trial reels (don't post)</button>
+      </div>
+    </aside>
+  </div>
+</div>
+<div class="overlay" id="ov"><div class="card" id="card"></div></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const vid = $("vid");
+const FPS = 30, SPEEDS = [1, 1.5, 2, 0.5];
+let S = null, cur = null, latest = null, filter = "open", kind = "note", pinT = null, rIn = null, rOut = null, generalMode = false, gsel = null, ppos = null;
+
+const fmt = (t) => { t = Math.max(0, t || 0); const m = Math.floor(t / 60); return String(m).padStart(2, "0") + ":" + (t - m * 60).toFixed(1).padStart(4, "0"); };
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const api = (path, body) => fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) }).then((r) => r.json());
+const isLocked = () => cur !== latest || !!latest.submitted || !!S.meta.approved_version;
+const saidAt = (t, span = 1.2) => (cur.timeline || []).filter((w) => w.e >= t - span && w.t <= t + span).map((w) => w.w).join(" ");
+
+async function load(keepVersion) {
+  S = await (await fetch("state.json", { cache: "no-store" })).json();
+  latest = S.versions[S.versions.length - 1];
+  const want = keepVersion && S.versions.find((v) => v.version === keepVersion);
+  $("eyebrow").textContent = (S.meta.brand ? S.meta.brand + " " : "") + "cut review";
+  $("title").textContent = S.meta.name + (S.meta.format === "short" ? " (vertical)" : " (horizontal)");
+  document.title = S.meta.name + " · cut review";
+  $("ver").innerHTML = S.versions.slice().reverse().map((v) => `<option value="${v.version}">v${v.version}${v === latest ? " · latest" : ""}</option>`).join("");
+  pick((want || latest).version);
+}
+
+function pick(n) {
+  const t = vid.currentTime;
+  const changed = !cur || cur.version !== +n;
+  cur = S.versions.find((v) => v.version === +n);
+  $("ver").value = cur.version;
+  if (changed) { vid.src = "drafts/" + encodeURIComponent(cur.file); } else { vid.currentTime = t; }
+  $("gfxTab").style.display = (cur.graphics || []).length ? "" : "none";
+  if (changed) gsel = null;
+  header(); renderNotes(); marks(); composerState();
+}
+
+function header() {
+  const open = S.notes.filter((n) => n.status !== "resolved");
+  const withEditor = S.notes.filter((n) => n.status === "sent").length;
+  const bits = [fmt(cur.duration), (S.meta.width + "×" + S.meta.height)];
+  if (cur.music) bits.push("music: " + cur.music);
+  bits.push(withEditor + " note" + (withEditor === 1 ? "" : "s") + " with the editor");
+  if (S.versions.length > 1) bits.push((S.versions.length - 1) + " earlier draft" + (S.versions.length === 2 ? "" : "s"));
+  $("metaline").textContent = bits.join(" · ");
+  const st = $("status"), bn = $("banner");
+  bn.className = "banner";
+  const tb = $("trialBtn");
+  tb.style.display = S.meta.approved_version ? "" : "none";
+  tb.disabled = !!(S.meta.trials || S.meta.trials_requested);
+  $("saveTrialBtn").style.display = S.meta.approved_version && !(S.meta.trials || S.meta.trials_requested) ? "" : "none";
+  const posted = S.meta.trials_posted || {};
+  const nPosted = Object.keys(posted).length;
+  const sched = S.meta.trials_scheduled || {};
+  const nSched = Object.keys(sched).length;
+  tb.textContent = nPosted || nSched ? [nPosted && `${nPosted} posted`, nSched && `${nSched} scheduled`].filter(Boolean).join(" · ") + " on Instagram"
+    : S.meta.trials ? `${S.meta.trials.length} trial reels saved in FINAL OUTPUTS` : S.meta.trials_requested ? "Trial reel editor is on it" : "Send to trial reels →";
+  if (S.meta.approved_version) {
+    st.className = "status exported"; st.textContent = "Final exported";
+    bn.className = "banner ok on"; bn.textContent = `Final exported from v${S.meta.approved_version}. The 1080p file is in FINAL OUTPUTS.` +
+      (S.meta.trials ? ` ${S.meta.trials.length} trial reels are next to it.` : S.meta.trials_requested ? " The trial reel editor is making 3 trial reels." : "");
+    if (nPosted) {
+      bn.innerHTML = esc(bn.textContent) + " Posted as trial reels: " + Object.keys(posted).sort().map((k) =>
+        `<a href="${esc(posted[k].permalink || "#")}" target="_blank" rel="noopener" style="color:var(--accent);font-weight:700">Trial ${esc(k)}</a>`).join(" · ");
+    }
+    if (nSched) {
+      bn.innerHTML = (nPosted ? bn.innerHTML + "." : esc(bn.textContent)) + " Scheduled: " + Object.keys(sched).sort().map((k) =>
+        `<b>Trial ${esc(k)}</b> ${esc(sched[k].at_local || "")}`).join(" · ");
+    }
+  } else if (latest.submitted?.status === "approve") {
+    st.className = "status waiting"; st.textContent = "Exporting";
+    bn.className = "banner info on"; bn.textContent = `v${latest.version} approved. The editor is exporting it to FINAL OUTPUTS.`;
+  } else if (latest.submitted) {
+    st.className = "status waiting"; st.textContent = "With the editor";
+    bn.className = "banner info on"; bn.textContent = `Notes sent on v${latest.version}. v${latest.version + 1} opens here when it's ready.`;
+  } else {
+    st.className = "status review"; st.textContent = "Needs review";
+  }
+  $("ncount").textContent = `${open.length} open on v${latest.version} · ${S.notes.length} total`;
+}
+
+const pinNo = (n) => S.notes.filter((x) => x.pin && x.version === n.version).sort((a, b) => (a.created || "").localeCompare(b.created || "")).indexOf(n) + 1;
+function vbox() {
+  const r = $("stage").getBoundingClientRect(), vw = vid.videoWidth || S.meta.width, vh = vid.videoHeight || S.meta.height;
+  const k = Math.min(r.width / vw, r.height / vh), w = vw * k, h = vh * k;
+  return { l: (r.width - w) / 2, t: (r.height - h) / 2, w, h, r };
+}
+function drawPins(t) {
+  const b = vbox(), L = $("pins");
+  Object.assign(L.style, { left: b.l + "px", top: b.t + "px", width: b.w + "px", height: b.h + "px" });
+  const near = vid.paused ? 0.25 : 0.6;
+  let h = S.notes.filter((n) => n.pin && n.version === cur.version && n.status !== "resolved" && Math.abs(n.t - t) <= near)
+    .map((n) => `<div class="pin" style="left:${n.pin.x * 100}%;top:${n.pin.y * 100}%" title="${esc(n.text)}">${pinNo(n)}</div>`).join("");
+  if (ppos && pinT != null && Math.abs(pinT - t) <= 0.6) h += `<div class="pin pending" style="left:${ppos.x * 100}%;top:${ppos.y * 100}%">+</div>`;
+  if (L._h !== h) { L.innerHTML = h; L._h = h; }
+  $("stage").classList.toggle("pinnable", vid.paused && !isLocked());
+}
+const gNotes = (id, v) => S.notes.filter((n) => n.graphic && n.graphic.id === id && n.version === v && n.status !== "resolved");
+const gLabel = (g) => (g.id ? g.id + " · " : "") + (g.title || g.type || "Graphic");
+
+function lane() {
+  const g = cur.graphics || [], d = vid.duration || cur.duration || 1;
+  $("glane").style.display = g.length ? "" : "none";
+  $("gblocks").innerHTML = g.map((x, k) => {
+    const n = gNotes(x.id, cur.version).length;
+    return `<button class="gblk ${gsel && gsel.id === x.id ? "sel" : ""}" data-g="${k}" style="left:${(x.t / d) * 100}%;width:${((x.e - x.t) / d) * 100}%"
+      title="${esc(gLabel(x))} · ${fmt(x.t)}–${fmt(x.e)}\nClick to leave a note on this graphic">${n ? `<span class="gn">${n}</span>` : ""}${esc(gLabel(x))}</button>`;
+  }).join("");
+}
+
+function selectGraphic(k) {
+  const g = (cur.graphics || [])[k];
+  if (!g) return;
+  vid.pause(); seek(Math.min(g.t + 0.4, (g.t + g.e) / 2));
+  if (isLocked()) return;
+  gsel = g; ppos = null; kind = "note"; generalMode = false; rIn = rOut = null; pinT = vid.currentTime;
+  composerState(); marks(); $("txt").focus();
+}
+
+function composerState() {
+  const locked = isLocked();
+  lane();
+  $("gChip").style.display = gsel ? "" : "none";
+  $("gChip").textContent = gsel ? "Graphic " + gLabel(gsel) + "  ✕" : "";
+  $("left").classList.toggle("locked", locked);
+  $("txt").disabled = locked;
+  $("txt").placeholder = locked ? (cur !== latest ? "Viewing an earlier draft. Switch to the latest to leave notes" : "Notes open when the next draft is ready")
+    : generalMode ? "General note for the whole video" : ppos ? `What should change here${gsel ? " in " + (gsel.id || "this graphic") : ""}?` : gsel ? `What should change in ${gsel.id || "this graphic"}?` : kind === "cut" ? "Cut: mark start and end, or just Add to remove this moment" : "Leave a note at this frame";
+  const drafts = S.notes.filter((n) => n.status === "draft").length;
+  $("send").textContent = drafts ? `Send ${drafts} note${drafts === 1 ? "" : "s"}` : "Send notes";
+  $("send").disabled = locked || !drafts;
+  $("approve").disabled = locked;
+  $("general").style.display = locked ? "none" : "";
+  $("add").disabled = locked;
+  $("kNote").classList.toggle("on", kind === "note"); $("kCut").classList.toggle("on", kind === "cut");
+  $("markIn").classList.toggle("set", rIn != null); $("markOut").classList.toggle("set", rOut != null);
+  $("markIn").textContent = rIn != null ? "Start " + fmt(rIn) : "Mark start";
+  $("markOut").textContent = rOut != null ? "End " + fmt(rOut) : "Mark end";
+  $("clearRange").style.display = rIn != null || rOut != null ? "" : "none";
+  updatePill();
+}
+
+function updatePill() {
+  if (generalMode) { $("tpill").textContent = "General"; return; }
+  if (gsel) { $("tpill").textContent = (gsel.id || "Graphic") + " · " + fmt(pinT ?? gsel.t) + (ppos ? " · pin" : ""); return; }
+  if (ppos) { $("tpill").textContent = fmt(pinT) + " · pin"; return; }
+  const t = rIn ?? pinT ?? vid.currentTime;
+  $("tpill").textContent = fmt(t) + (rOut != null ? "–" + fmt(rOut) : "");
+}
+
+function noteHTML(n) {
+  const mine = n.status === "draft";
+  const tc = n.t == null ? "General" : fmt(n.t);
+  const len = n.t != null && n.t_end != null ? Math.max(0, n.t_end - n.t) : null;
+  const cutl = n.kind === "cut" ? `<span class="cutlbl">CUT${len != null ? " " + len.toFixed(1) + "S" : ""}</span>` : "";
+  const stLabel = { draft: "unsent", sent: "sent", addressed: "addressed", resolved: "resolved" }[n.status];
+  const vv = n.fixed_in ? `<span class="vv">v${n.version} → v${n.fixed_in}</span>` : `<span class="vv">v${n.version}</span>`;
+  const act = n.status === "draft" ? `<button class="lnk del" data-del="${n.id}">Delete</button>`
+    : n.status === "addressed" ? `<button class="lnk" data-res="${n.id}">Resolve</button>` : "";
+  return `<div class="note ${mine ? "mine" : ""} ${n.t == null ? "general" : ""}" data-t="${n.t ?? ""}" data-v="${n.version}">
+    <span class="tc">${tc}</span>
+    <div class="ntext">${n.pin ? `<span class="ptag">PIN ${pinNo(n)}</span>` : ""}${n.graphic ? `<span class="gtag">${esc(n.graphic.id || "Graphic")}</span>` : ""}${cutl}${esc(n.text || (n.kind === "cut" ? "Remove this section" : ""))}${n.always ? '<span class="alw">· always</span>' : ""}</div>
+    ${n.reply ? `<div class="reply">${esc(n.reply)}</div>` : ""}
+    <div class="nfoot">You <span class="st ${n.status}">${stLabel}</span>${vv}${act}</div>
+  </div>`;
+}
+
+function renderNotes() {
+  const L = $("nlist");
+  if (filter === "graphics") {
+    const g = cur.graphics || [];
+    L.innerHTML = g.length ? g.map((x, k) => { const n = gNotes(x.id, cur.version).length; return `<div class="gitem" data-g="${k}" data-t="${x.t}" data-e="${x.e}"><div class="gh"><span class="tc">${fmt(x.t)}–${fmt(x.e)}</span><span class="gty">${esc(x.type || "")}</span>${n ? `<span class="gcount">${n} note${n === 1 ? "" : "s"}</span>` : ""}${isLocked() ? "" : '<span class="gnote">+ Note</span>'}</div><div class="gti">${esc(x.id ? x.id + " · " : "")}${esc(x.title || "")}</div><div class="gd">${esc(x.desc || "")}</div></div>`; }).join("")
+      : `<div class="empty">No motion graphics in this draft.</div>`;
+    return;
+  }
+  if (filter === "transcript") {
+    const tl = cur.timeline || []; const lines = []; let ln = [];
+    tl.forEach((w, k) => { ln.push(w); const nx = tl[k + 1]; if (!nx || /[.?!]$/.test(w.w) || nx.t - w.e > 0.6 || ln.length > 18) { lines.push(ln); ln = []; } });
+    L.innerHTML = lines.length ? lines.map((l) => `<div class="tline" data-t="${l[0].t}" data-e="${l[l.length - 1].e}"><span class="tc">${fmt(l[0].t)}</span><span>${esc(l.map((w) => w.w).join(" "))}</span></div>`).join("")
+      : `<div class="empty">No transcript for this draft.</div>`;
+    return;
+  }
+  const list = S.notes.filter((n) => filter === "all" || n.status !== "resolved");
+  if (!list.length) {
+    L.innerHTML = `<div class="empty">${isLocked() ? "No open notes." : "Watch it through. Start typing below to pin a note to the frame you're on, or switch to Cut and mark a range."}</div>`;
+    return;
+  }
+  const byV = {};
+  list.forEach((n) => (byV[n.version] = byV[n.version] || []).push(n));
+  L.innerHTML = Object.keys(byV).map(Number).sort((a, b) => b - a).map((v) => {
+    const ns = byV[v].sort((a, b) => (a.t ?? 1e9) - (b.t ?? 1e9));
+    return `<div class="vgroup"><span>v${v}</span><span>${ns.length} note${ns.length === 1 ? "" : "s"}</span></div>` + ns.map(noteHTML).join("");
+  }).join("");
+}
+
+function marks() {
+  const d = vid.duration || cur.duration || 1;
+  const here = S.notes.filter((n) => n.version === cur.version && n.t != null);
+  let h = here.map((n) => n.t_end != null
+    ? `<div class="range" style="left:${(n.t / d) * 100}%;width:${((n.t_end - n.t) / d) * 100}%" title="${esc(n.text)}"></div>`
+    : `<div class="tick ${n.status === "draft" ? "draft" : ""}" style="left:${(n.t / d) * 100}%" title="${esc(n.text)}"></div>`).join("");
+  if (rIn != null) h += `<div class="range pending" style="left:${(rIn / d) * 100}%;width:${(((rOut ?? rIn + 0.05) - rIn) / d) * 100}%"></div>`;
+  $("marks").innerHTML = h;
+}
+
+function tick() {
+  if (cur) {
+    const d = vid.duration || cur.duration || 1, t = vid.currentTime;
+    $("fill").style.width = (t / d) * 100 + "%";
+    $("dot").style.left = (t / d) * 100 + "%";
+    $("time").innerHTML = fmt(t) + ` <span>/ ${fmt(d)}</span>`;
+    const s = saidAt(t, 0.9);
+    $("said").textContent = s ? "“" + s + "”" : "";
+    if (pinT == null && rIn == null) updatePill();
+    $("play").textContent = vid.paused ? "▶" : "❚❚";
+    $("stage").classList.toggle("playing", !vid.paused);
+    drawPins(t);
+    document.querySelectorAll(".gblk").forEach((el) => { const g = cur.graphics[+el.dataset.g]; el.classList.toggle("now", !!g && t >= g.t && t <= g.e); });
+    if (filter === "graphics") document.querySelectorAll(".gitem").forEach((el) => el.classList.toggle("now", t >= +el.dataset.t && t <= +el.dataset.e));
+    if (filter === "transcript") document.querySelectorAll(".tline").forEach((el) => el.classList.toggle("now", t >= +el.dataset.t && t <= +el.dataset.e));
+  }
+  requestAnimationFrame(tick);
+}
+
+const toggle = () => (vid.paused ? vid.play() : vid.pause());
+const seek = (t) => { vid.currentTime = Math.max(0, Math.min(vid.duration || cur.duration, t)); };
+function pin() { if (pinT == null && rIn == null && !generalMode) { vid.pause(); pinT = vid.currentTime; updatePill(); } }
+function resetComposer() { $("txt").value = ""; pinT = null; ppos = null; rIn = null; rOut = null; generalMode = false; gsel = null; $("always").checked = false; composerState(); marks(); }
+
+async function addNote() {
+  if (isLocked()) return;
+  const text = $("txt").value.trim();
+  if (!text && kind !== "cut") return;
+  let t = generalMode ? null : (rIn ?? pinT ?? vid.currentTime), te = generalMode ? null : rOut;
+  if (kind === "cut" && t != null && te == null) te = null;
+  const said = t == null ? "" : te != null ? (cur.timeline || []).filter((w) => w.e >= t && w.t <= te).map((w) => w.w).join(" ") : saidAt(t);
+  const note = await api("notes", { version: cur.version, t: t == null ? null : +t.toFixed(2), t_end: te == null ? null : +te.toFixed(2), kind: generalMode ? "note" : kind, text, said, always: $("always").checked,
+    pin: ppos && !generalMode && kind === "note" ? { x: +ppos.x.toFixed(4), y: +ppos.y.toFixed(4) } : null,
+    graphic: gsel && !generalMode ? { id: gsel.id || null, title: gsel.title || "", t: gsel.t, e: gsel.e } : null });
+  if (note.error) return;
+  S.notes.push(note);
+  $("txt").blur(); resetComposer(); header(); renderNotes();
+}
+
+function confirmBox(title, body, yes, label) {
+  $("card").innerHTML = `<h3>${title}</h3><p>${body}</p><div class="acts"><button class="btn send" id="cNo">Cancel</button><button class="btn approve" id="cYes">${label}</button></div>`;
+  $("ov").classList.add("on");
+  $("cNo").onclick = () => $("ov").classList.remove("on");
+  $("cYes").onclick = yes;
+}
+
+async function submit(status) {
+  const r = await api("submit", { version: cur.version, status });
+  if (!r.ok) { alert("Could not reach the editor. Is the review still running?"); return; }
+  $("card").innerHTML = status === "approve"
+    ? `<h3>Approved</h3><p>The editor is exporting v${cur.version} at 1080p to FINAL OUTPUTS.</p>`
+    : `<h3>Notes sent</h3><p>The editor is on it. v${cur.version + 1} opens here when it's ready.</p>`;
+  $("ov").classList.add("on");
+  setTimeout(() => $("ov").classList.remove("on"), 2600);
+  // the server stops right after this, so update the page locally instead of re-fetching
+  S.notes.forEach((n) => { if (n.status === "draft") n.status = "sent"; });
+  latest.submitted = { status, version: cur.version };
+  header(); renderNotes(); marks(); composerState();
+}
+
+// wiring
+$("bigplay").onclick = (e) => { e.stopPropagation(); toggle(); }; $("play").onclick = toggle;
+vid.onclick = (e) => {
+  if (!vid.paused || isLocked()) { toggle(); return; }
+  const b = vbox(), x = (e.clientX - b.r.left - b.l) / b.w, y = (e.clientY - b.r.top - b.t) / b.h;
+  if (x < 0 || x > 1 || y < 0 || y > 1) return;
+  ppos = { x, y }; pinT = vid.currentTime; kind = "note"; generalMode = false; rIn = rOut = null;
+  if (!gsel || pinT < gsel.t || pinT > gsel.e) gsel = (cur.graphics || []).find((g) => pinT >= g.t && pinT <= g.e) || null;
+  composerState(); marks(); $("txt").focus();
+};
+$("back").onclick = () => seek(vid.currentTime - 5); $("fwd").onclick = () => seek(vid.currentTime + 5);
+$("speed").onclick = () => { const i = (SPEEDS.indexOf(vid.playbackRate) + 1) % SPEEDS.length; vid.playbackRate = SPEEDS[i]; $("speed").textContent = SPEEDS[i] + "×"; };
+vid.onloadedmetadata = () => { marks(); lane(); };
+let drag = false; const sx = (e) => { const r = $("scrub").getBoundingClientRect(); seek(((e.clientX - r.left) / r.width) * (vid.duration || cur.duration)); };
+$("scrub").onmousedown = (e) => { drag = true; sx(e); }; addEventListener("mousemove", (e) => drag && sx(e)); addEventListener("mouseup", () => (drag = false));
+$("ver").onchange = (e) => pick(e.target.value);
+document.querySelectorAll(".filters button").forEach((b) => (b.onclick = () => { document.querySelectorAll(".filters button").forEach((x) => x.classList.toggle("on", x === b)); filter = b.dataset.f; renderNotes(); }));
+$("kNote").onclick = () => { kind = "note"; composerState(); };
+$("kCut").onclick = () => { kind = "cut"; generalMode = false; gsel = null; ppos = null; composerState(); };
+$("markIn").onclick = () => { vid.pause(); rIn = vid.currentTime; if (rOut != null && rOut <= rIn) rOut = null; generalMode = false; composerState(); marks(); };
+$("markOut").onclick = () => { vid.pause(); if (rIn == null) rIn = pinT ?? Math.max(0, vid.currentTime - 1); rOut = Math.max(vid.currentTime, rIn + 0.1); generalMode = false; composerState(); marks(); };
+$("gblocks").onclick = (e) => { const b = e.target.closest("[data-g]"); if (b) selectGraphic(+b.dataset.g); };
+$("gChip").onclick = () => { gsel = null; composerState(); };
+$("clearRange").onclick = () => { rIn = rOut = null; composerState(); marks(); };
+$("general").onclick = () => { generalMode = true; gsel = null; ppos = null; kind = "note"; pinT = rIn = rOut = null; composerState(); marks(); $("txt").focus(); };
+$("txt").addEventListener("input", pin);
+$("txt").addEventListener("focus", () => { if ($("txt").value) pin(); });
+$("txt").onkeydown = (e) => { if (e.key === "Enter") { e.preventDefault(); addNote(); } if (e.key === "Escape") { $("txt").blur(); if (!$("txt").value) resetComposer(); } };
+$("add").onclick = addNote;
+$("always").onchange = () => pin();
+$("nlist").onclick = async (e) => {
+  const del = e.target.closest("[data-del]"), res = e.target.closest("[data-res]");
+  if (del) { await api(`notes/${del.dataset.del}/delete`); S.notes = S.notes.filter((n) => n.id !== del.dataset.del); header(); renderNotes(); marks(); composerState(); return; }
+  if (res) { await api(`notes/${res.dataset.res}`, { status: "resolved" }); S.notes.find((n) => n.id === res.dataset.res).status = "resolved"; header(); renderNotes(); return; }
+  const gi = e.target.closest(".gitem");
+  if (gi) { selectGraphic(+gi.dataset.g); return; }
+  const row = e.target.closest("[data-t]");
+  if (row && row.dataset.t !== "") {
+    if (row.dataset.v && +row.dataset.v !== cur.version) pick(row.dataset.v);
+    vid.pause(); seek(+row.dataset.t);
+  }
+};
+function requestTrials(post) {
+  return async () => {
+    const r = await api("submit", { version: S.meta.approved_version, status: "trials", post });
+    if (!r.ok) { alert(r.error || "Could not reach the editor."); return; }
+    S.meta.trials_requested = "now";
+    $("card").innerHTML = post
+      ? `<h3>Sent to trial reels</h3><p>3 trial reels will land in FINAL OUTPUTS. The editor then asks you in chat to post them now or schedule them.</p>`
+      : `<h3>Saving trial reels</h3><p>3 trial reels will land in FINAL OUTPUTS. Nothing gets posted.</p>`;
+    setTimeout(() => $("ov").classList.remove("on"), 2600);
+    header();
+  };
+}
+$("trialBtn").onclick = () => confirmBox("Send to trial reels?",
+  "Your trial reel editor makes 3 trial reels from this cut, each with a new visual hook and a slight zoom, and saves them in FINAL OUTPUTS. Then the editor asks you in chat whether to post them now or schedule them. Nothing posts without your yes.",
+  requestTrials(true), "Send");
+$("saveTrialBtn").onclick = () => confirmBox("Save trial reels?",
+  "Same 3 trial reels, saved in FINAL OUTPUTS only. Nothing is posted. You can still tell the editor to post or schedule them later.",
+  requestTrials(false), "Save");
+$("send").onclick = () => {
+  const n = S.notes.filter((x) => x.status === "draft").length;
+  confirmBox(`Send ${n} note${n === 1 ? "" : "s"}?`, `The editor works through them and brings back v${cur.version + 1}.`, () => submit("revise"), "Send");
+};
+$("approve").onclick = () => {
+  const n = S.notes.filter((x) => x.status === "draft").length;
+  confirmBox(`Approve v${cur.version}?`, (n ? `Your ${n} unsent note${n === 1 ? "" : "s"} go along as final tweaks. ` : "") + "The editor exports it at 1080p to FINAL OUTPUTS.", () => submit("approve"), "Approve & export");
+};
+document.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT") return;
+  const k = e.key;
+  if (k === " ") { e.preventDefault(); toggle(); }
+  else if (k === "ArrowLeft") seek(vid.currentTime - 5);
+  else if (k === "ArrowRight") seek(vid.currentTime + 5);
+  else if (k === ",") { vid.pause(); seek(vid.currentTime - 1 / FPS); }
+  else if (k === ".") { vid.pause(); seek(vid.currentTime + 1 / FPS); }
+  else if (k === "i" || k === "I") $("markIn").click();
+  else if (k === "o" || k === "O") $("markOut").click();
+  else if (k === "n" || k === "N") { e.preventDefault(); if (!isLocked()) { pin(); $("txt").focus(); } }
+});
+load().then(() => requestAnimationFrame(tick));
+// pick up a new draft without a reload while the page is open
+setInterval(async () => { try { const s = await (await fetch("state.json", { cache: "no-store" })).json(); if (s.versions.length !== S.versions.length || !!s.meta.approved_version !== !!S.meta.approved_version) load(); } catch {} }, 4000);
+</script>
+</body>
+</html>

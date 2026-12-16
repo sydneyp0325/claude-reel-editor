@@ -1,0 +1,22 @@
+# secrets
+.env
+.env.*
+!.env.example
+# yours, written by /reel-setup: git pull never touches these
+reel-editor/setup.json
+reel-editor/brand.json
+reel-editor/references/styles/*
+!reel-editor/references/styles/README.md
+!reel-editor/references/styles/generic.*
+reel-setup/work/
+# built locally
+*.bin
+reel-editor/assets/fonts/*.ttf
+# caches / OS
+__pycache__/
+*.pyc
+.DS_Store
+# Cloudflare worker local files
+.dev.vars
+.wrangler/
+node_modules/
